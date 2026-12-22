@@ -652,14 +652,33 @@ const Garland = ({ width }: { width: number }) => {
 
 type Flake = { x: number; y: number; depth: number; phase: number };
 type Rocket = { x: number; y: number; targetY: number; speed: number; color: string };
+const TAP_COLOR = '#FF8A3D';
+const TAP_LIGHT = '#FFD9A8';
+
 type Spark = {
   x: number;
   y: number;
+  px: number;
+  py: number;
   vx: number;
   vy: number;
   life: number;
   decay: number;
   color: string;
+  width: number;
+  gravity: number;
+  drag: number;
+  twinkle: boolean;
+};
+
+type Shell = {
+  x: number;
+  y: number;
+  vy: number;
+  targetY: number;
+  color: ColorName;
+  kind: 'peony' | 'ring' | 'willow' | 'chrysanthemum';
+  power: number;
 };
 
 const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) => {
@@ -675,23 +694,46 @@ const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) =
     let height = 0;
     let frame = 0;
     let last = performance.now();
-    let nextLaunch = last + 1500;
+    let nextLaunch = last + 900;
     let flakes: Flake[] = [];
-    let rockets: Rocket[] = [];
+    let shells: Shell[] = [];
     let sparks: Spark[] = [];
 
-    // بنرسم ندفة التلج مرة واحدة ونكررها عشان الأداء
-    const sprite = document.createElement('canvas');
-    sprite.width = sprite.height = 32;
-    const spriteCtx = sprite.getContext('2d');
-    if (spriteCtx) {
-      const gradient = spriteCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
+    const isMobile = () => window.innerWidth < 768;
+    const maxSparks = () => (isMobile() ? 260 : 620);
+
+    // ندفة التلج
+    const snowSprite = document.createElement('canvas');
+    snowSprite.width = snowSprite.height = 32;
+    const snowCtx = snowSprite.getContext('2d');
+    if (snowCtx) {
+      const gradient = snowCtx.createRadialGradient(16, 16, 0, 16, 16, 16);
       gradient.addColorStop(0, 'rgba(255,255,255,1)');
       gradient.addColorStop(0.45, 'rgba(225,242,255,.85)');
       gradient.addColorStop(1, 'rgba(160,205,245,0)');
-      spriteCtx.fillStyle = gradient;
-      spriteCtx.fillRect(0, 0, 32, 32);
+      snowCtx.fillStyle = gradient;
+      snowCtx.fillRect(0, 0, 32, 32);
     }
+
+    // هالة لكل لون، مرسومة مرة واحدة
+    const glowSprites: Record<string, HTMLCanvasElement> = {};
+    const spriteColors: { key: string; glow: string; mid: string }[] = [
+      ...COLORS.map((name) => ({ key: name as string, glow: PALETTE[name].glow, mid: PALETTE[name].mid })),
+      { key: 'tap', glow: TAP_COLOR, mid: '#C24A10' },
+    ];
+    spriteColors.forEach(({ key: name, glow, mid }) => {
+      const c = document.createElement('canvas');
+      c.width = c.height = 48;
+      const g = c.getContext('2d');
+      if (!g) return;
+      const grad = g.createRadialGradient(24, 24, 0, 24, 24, 24);
+      grad.addColorStop(0, glow);
+      grad.addColorStop(0.35, mid);
+      grad.addColorStop(1, 'rgba(0,0,0,0)');
+      g.fillStyle = grad;
+      g.fillRect(0, 0, 48, 48);
+      glowSprites[name] = c;
+    });
 
     const resize = () => {
       const dpr = Math.min(window.devicePixelRatio || 1, 2);
@@ -710,26 +752,76 @@ const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) =
       }));
     };
 
-    const explode = (rocket: Rocket) => {
-      const count = width < 768 ? 45 : 85;
-      const power = width < 768 ? 3.2 : 5;
-      const isRing = Math.random() < 0.3;
-      const second = PALETTE[COLORS[Math.floor(Math.random() * COLORS.length)]].glow;
+    const lightOf = (c: string) => (c in PALETTE ? PALETTE[c as ColorName].light : TAP_LIGHT);
+
+    const pushSpark = (s: Spark) => {
+      if (sparks.length >= maxSparks()) return;
+      sparks.push(s);
+    };
+
+    const explode = (shell: Shell) => {
+      const mobile = isMobile();
+      const base = mobile ? 34 : 78;
+      const power = shell.power;
+      const main = shell.color;
+      const accent = COLORS[Math.floor(Math.random() * COLORS.length)];
+      const count = shell.kind === 'chrysanthemum' ? Math.round(base * 1.25) : base;
 
       for (let i = 0; i < count; i++) {
-        const angle = isRing ? (i / count) * Math.PI * 2 : Math.random() * Math.PI * 2;
-        // إسقاط نقط على سطح كرة، فالانفجار يبان مجسم
-        const z = Math.random() * 2 - 1;
-        const radius = isRing ? 1 : Math.sqrt(1 - z * z);
-        sparks.push({
-          x: rocket.x,
-          y: rocket.y,
-          vx: Math.cos(angle) * radius * power,
-          vy: Math.sin(angle) * radius * power * (isRing ? 0.45 : 1),
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.12;
+        let dirX = Math.cos(angle);
+        let dirY = Math.sin(angle);
+        let speed = power * (0.85 + Math.random() * 0.3);
+
+        if (shell.kind === 'ring') {
+          // حلقة مسطحة
+          dirY *= 0.34;
+          speed = power * 1.05;
+        } else if (shell.kind === 'peony' || shell.kind === 'chrysanthemum') {
+          // كرة: نضرب في عمق عشوائي عشان يبان مجسم
+          const depth = 0.55 + Math.random() * 0.75;
+          dirX *= depth;
+          dirY *= depth;
+        }
+
+        const willow = shell.kind === 'willow';
+        pushSpark({
+          x: shell.x,
+          y: shell.y,
+          px: shell.x,
+          py: shell.y,
+          vx: dirX * speed,
+          vy: dirY * speed,
           life: 1,
-          decay: 0.009 + Math.random() * 0.009,
-          color: i % 3 === 0 ? second : rocket.color,
+          decay: willow ? 0.0055 + Math.random() * 0.004 : 0.0085 + Math.random() * 0.008,
+          color: i % 7 === 0 ? accent : main,
+          width: willow ? 1.1 : 1.4,
+          gravity: willow ? 0.045 : 0.03,
+          drag: willow ? 0.989 : 0.974,
+          twinkle: shell.kind === 'chrysanthemum' ? Math.random() < 0.35 : Math.random() < 0.12,
         });
+      }
+
+      // قرقعة صغيرة وسط الانفجار
+      if (!mobile) {
+        for (let i = 0; i < 14; i++) {
+          const a = Math.random() * Math.PI * 2;
+          pushSpark({
+            x: shell.x,
+            y: shell.y,
+            px: shell.x,
+            py: shell.y,
+            vx: Math.cos(a) * power * 0.25,
+            vy: Math.sin(a) * power * 0.25,
+            life: 1,
+            decay: 0.02,
+            color: accent,
+            width: 1,
+            gravity: 0.02,
+            drag: 0.96,
+            twinkle: true,
+          });
+        }
       }
     };
 
@@ -737,7 +829,9 @@ const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) =
       const dt = Math.min((now - last) / 16.67, 3);
       last = now;
       ctx.clearRect(0, 0, width, height);
+      ctx.globalCompositeOperation = 'source-over';
 
+      // تلج
       for (const flake of flakes) {
         flake.y += (0.35 + flake.depth * 1.15) * dt;
         flake.x += Math.sin(now / 1400 + flake.phase) * 0.5 * flake.depth * dt;
@@ -747,70 +841,158 @@ const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) =
         }
         const size = 3 + flake.depth * 8;
         ctx.globalAlpha = 0.3 + flake.depth * 0.6;
-        ctx.drawImage(sprite, flake.x - size / 2, flake.y - size / 2, size, size);
+        ctx.drawImage(snowSprite, flake.x - size / 2, flake.y - size / 2, size, size);
       }
+      ctx.globalAlpha = 1;
 
+      // إطلاق الصواريخ
       if (fireworks && now >= nextLaunch) {
-        const amount = Math.random() < 0.3 ? 2 : 1;
-        for (let i = 0; i < amount; i++) {
-          rockets.push({
-            x: width * (0.1 + Math.random() * 0.8),
-            y: height + 10,
-            targetY: height * (0.2 + Math.random() * 0.3),
-            speed: height / 70,
-            color: PALETTE[COLORS[Math.floor(Math.random() * COLORS.length)]].glow,
+        const salvo = Math.random() < 0.28 ? 2 : 1;
+        for (let i = 0; i < salvo; i++) {
+          const kinds: Shell['kind'][] = ['peony', 'ring', 'willow', 'chrysanthemum'];
+          shells.push({
+            x: width * (0.08 + Math.random() * 0.84),
+            y: height + 8,
+            vy: -(height / 62) * (0.85 + Math.random() * 0.35),
+            targetY: height * (0.14 + Math.random() * 0.3),
+            color: COLORS[Math.floor(Math.random() * COLORS.length)],
+            kind: kinds[Math.floor(Math.random() * kinds.length)],
+            power: (isMobile() ? 2.6 : 4.2) * (0.8 + Math.random() * 0.5),
           });
         }
-        nextLaunch = now + 2500 + Math.random() * 2500;
+        nextLaunch = now + 1100 + Math.random() * 2200;
       }
 
+      // مسار الصاروخ + شرارات المسار
+      ctx.globalCompositeOperation = 'lighter';
       ctx.lineCap = 'round';
+      shells = shells.filter((shell) => {
+        shell.y += shell.vy * dt;
+        shell.vy *= Math.pow(0.995, dt);
 
-      rockets = rockets.filter((rocket) => {
-        rocket.y -= rocket.speed * dt;
-        ctx.globalAlpha = 0.9;
-        ctx.strokeStyle = '#FFE9A3';
-        ctx.lineWidth = 2.5;
+        ctx.globalAlpha = 0.85;
+        ctx.strokeStyle = PALETTE[shell.color].light;
+        ctx.lineWidth = 2;
         ctx.beginPath();
-        ctx.moveTo(rocket.x, rocket.y);
-        ctx.lineTo(rocket.x, rocket.y + 26);
+        ctx.moveTo(shell.x, shell.y);
+        ctx.lineTo(shell.x, shell.y + 16);
         ctx.stroke();
-        if (rocket.y > rocket.targetY) return true;
-        explode(rocket);
+
+        if (Math.random() < 0.7) {
+          pushSpark({
+            x: shell.x + (Math.random() * 2 - 1),
+            y: shell.y + 12,
+            px: shell.x,
+            py: shell.y + 14,
+            vx: (Math.random() * 2 - 1) * 0.35,
+            vy: 0.6 + Math.random() * 0.5,
+            life: 0.75,
+            decay: 0.05,
+            color: shell.color,
+            width: 0.9,
+            gravity: 0.012,
+            drag: 0.97,
+            twinkle: false,
+          });
+        }
+
+        if (shell.y > shell.targetY) return true;
+        explode(shell);
         return false;
       });
 
-      sparks = sparks.filter((spark) => {
-        const drag = Math.pow(0.975, dt);
-        spark.vx *= drag;
-        spark.vy = spark.vy * drag + 0.035 * dt;
-        spark.x += spark.vx * dt;
-        spark.y += spark.vy * dt;
-        spark.life -= spark.decay * dt;
-        if (spark.life <= 0) return false;
+      // الشرارات: ذيل + جاذبية + تلاشي
+      for (let i = sparks.length - 1; i >= 0; i--) {
+        const s = sparks[i];
+        s.px = s.x;
+        s.py = s.y;
+        s.vx *= Math.pow(s.drag, dt);
+        s.vy = s.vy * Math.pow(s.drag, dt) + s.gravity * dt;
+        s.x += s.vx * dt;
+        s.y += s.vy * dt;
+        s.life -= s.decay * dt;
 
-        const flicker = spark.life < 0.4 ? 0.5 + Math.random() * 0.5 : 1;
-        ctx.globalAlpha = spark.life * flicker;
-        ctx.strokeStyle = spark.color;
-        ctx.lineWidth = 1 + spark.life * 1.8;
+        if (s.life <= 0 || s.y > height + 30) {
+          sparks.splice(i, 1);
+          continue;
+        }
+
+        const fade = s.life < 0.45 ? s.life * (0.55 + Math.random() * 0.45) : s.life;
+        const tailX = s.x - s.vx * 3.4;
+        const tailY = s.y - s.vy * 3.4;
+
+        // ذيل متدرج
+        ctx.globalAlpha = Math.max(0, fade * 0.55);
+        ctx.strokeStyle = lightOf(s.color);
+        ctx.lineWidth = Math.max(0.6, s.width * s.life);
         ctx.beginPath();
-        ctx.moveTo(spark.x, spark.y);
-        ctx.lineTo(spark.x - spark.vx * 4, spark.y - spark.vy * 4);
+        ctx.moveTo(tailX, tailY);
+        ctx.lineTo(s.x, s.y);
         ctx.stroke();
-        return true;
-      });
+
+        // هالة
+        const glow = glowSprites[s.color];
+        if (glow) {
+          const g = 10 + 10 * s.life;
+          ctx.globalAlpha = Math.max(0, fade * (s.twinkle ? 0.55 : 0.4));
+          ctx.drawImage(glow, s.x - g / 2, s.y - g / 2, g, g);
+        }
+
+        // نقطة ساطعة
+        ctx.globalAlpha = Math.max(0, fade);
+        ctx.fillStyle = s.twinkle && s.life < 0.6 ? '#FFFFFF' : lightOf(s.color);
+        ctx.beginPath();
+        ctx.arc(s.x, s.y, Math.max(0.5, s.width * (0.5 + s.life * 0.6)), 0, Math.PI * 2);
+        ctx.fill();
+      }
 
       ctx.globalAlpha = 1;
+      ctx.globalCompositeOperation = 'source-over';
       frame = requestAnimationFrame(draw);
+    };
+
+    // فرقعة صغيرة برتقالية عند أي لمسة أو كليك
+    let lastTap = 0;
+    const onPointerDown = (event: PointerEvent | MouseEvent) => {
+      const now = performance.now();
+      if (now - lastTap < 90) return;
+      lastTap = now;
+
+      const x = (event as PointerEvent).clientX;
+      const y = (event as PointerEvent).clientY;
+      if (typeof x !== 'number' || typeof y !== 'number') return;
+
+      const count = isMobile() ? 9 : 13;
+      for (let i = 0; i < count; i++) {
+        const angle = (i / count) * Math.PI * 2 + Math.random() * 0.4;
+        const speed = 1.5 + Math.random() * 2.1;
+        pushSpark({
+          x,
+          y,
+          px: x,
+          py: y,
+          vx: Math.cos(angle) * speed,
+          vy: Math.sin(angle) * speed - 0.5,
+          life: 1,
+          decay: 0.038 + Math.random() * 0.02,
+          color: 'tap',
+          width: 1.1,
+          gravity: 0.045,
+          drag: 0.93,
+          twinkle: Math.random() < 0.2,
+        });
+      }
     };
 
     resize();
     window.addEventListener('resize', resize);
+    window.addEventListener('pointerdown', onPointerDown, { passive: true });
     frame = requestAnimationFrame(draw);
 
     return () => {
       cancelAnimationFrame(frame);
       window.removeEventListener('resize', resize);
+      window.removeEventListener('pointerdown', onPointerDown);
     };
   }, [snow, fireworks]);
 
@@ -820,6 +1002,72 @@ const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) =
       aria-hidden="true"
       className="fixed inset-0 w-full h-full z-[44] pointer-events-none"
     />
+  );
+};
+
+/* ================= زينة أسفل الصفحة ================= */
+
+export const NewYearFooterDecor = () => {
+  const [width, setWidth] = useState(0);
+
+  useEffect(() => {
+    const update = () => setWidth(document.documentElement.clientWidth);
+    update();
+    window.addEventListener('resize', update);
+    return () => window.removeEventListener('resize', update);
+  }, []);
+
+  if (!width) return null;
+
+  const isMobile = width < 768;
+  const height = isMobile ? 128 : 156;
+  const items: { left: string; scale: number; node: ReactNode; delay: number }[] = isMobile
+    ? [
+        { left: '8%', scale: 0.36, node: <GlassBall color="red" />, delay: 0.1 },
+        { left: '30%', scale: 0.3, node: <Star3D />, delay: 0.35 },
+        { left: '50%', scale: 0.34, node: <GiftBox color="emerald" />, delay: 0.2 },
+        { left: '70%', scale: 0.3, node: <Snowflake3D />, delay: 0.45 },
+        { left: '92%', scale: 0.36, node: <GlassBall color="gold" />, delay: 0.3 },
+      ]
+    : [
+        { left: '6%', scale: 0.5, node: <GlassBall color="red" />, delay: 0.1 },
+        { left: '18%', scale: 0.44, node: <Star3D />, delay: 0.3 },
+        { left: '31%', scale: 0.48, node: <GiftBox color="violet" />, delay: 0.2 },
+        { left: '44%', scale: 0.42, node: <Snowflake3D />, delay: 0.4 },
+        { left: '57%', scale: 0.48, node: <GlassBall color="sapphire" />, delay: 0.15 },
+        { left: '70%', scale: 0.44, node: <GiftBox color="red" />, delay: 0.35 },
+        { left: '83%', scale: 0.46, node: <Star3D />, delay: 0.25 },
+        { left: '94%', scale: 0.5, node: <GlassBall color="gold" />, delay: 0.45 },
+      ];
+
+  return (
+    <div
+      dir="ltr"
+      aria-hidden="true"
+      className="relative w-full pointer-events-none select-none"
+      style={{ height, overflowX: 'clip' }}
+    >
+      {/* الجارلاند مقلوب عشان يتعلّق من تحت ويلمس الفوتر */}
+      <div className="absolute left-0 right-0" style={{ bottom: isMobile ? 46 : 62, transform: 'scaleY(-1)' }}>
+        <Garland width={width} />
+      </div>
+
+      {items.map((item, i) => (
+        <div
+          key={i}
+          className="absolute"
+          style={{ left: item.left, bottom: 0, transform: `translateX(-50%) scale(${item.scale})`, transformOrigin: 'bottom center' }}
+        >
+          <motion.div
+            animate={{ rotate: [-3, 3, -3] }}
+            transition={{ repeat: Infinity, duration: 4 + (i % 3), ease: 'easeInOut', delay: item.delay }}
+            style={{ transformOrigin: 'bottom center' }}
+          >
+            {item.node}
+          </motion.div>
+        </div>
+      ))}
+    </div>
   );
 };
 
@@ -877,7 +1125,7 @@ const NewYearDecorations = ({
         dir="ltr"
         aria-hidden="true"
         className="absolute left-0 w-full h-0 z-[45] pointer-events-none"
-        style={{ top: topOffset }}
+        style={{ top: topOffset, overflowX: 'clip' }}
       >
         {isMobile ? (
           <>
