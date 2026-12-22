@@ -1009,105 +1009,37 @@ const SkyCanvas = ({ snow, fireworks }: { snow: boolean; fireworks: boolean }) =
 
 export const NewYearFooterDecor = () => {
   const [width, setWidth] = useState(0);
+  const [topOffset, setTopOffset] = useState(136);
 
   useEffect(() => {
-    const update = () => setWidth(document.documentElement.clientWidth);
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
-  }, []);
+    // الزينة لازم تبدأ تحت الهيدر بالكامل: بنقيس ارتفاع الهيدر الفعلي
+    // ونحتفظ بأكبر ارتفاع شفناه (الهيدر بيقصر وقت السكرول، وصور اللوجو بتاخد وقت لحد ما تحمّل)
+    const header = document.querySelector('header');
+    let maxHeader = 0;
 
-  if (!width) return null;
-
-  const isMobile = width < 768;
-  const height = isMobile ? 128 : 156;
-  const items: { left: string; scale: number; node: ReactNode; delay: number }[] = isMobile
-    ? [
-        { left: '8%', scale: 0.36, node: <GlassBall color="red" />, delay: 0.1 },
-        { left: '30%', scale: 0.3, node: <Star3D />, delay: 0.35 },
-        { left: '50%', scale: 0.34, node: <GiftBox color="emerald" />, delay: 0.2 },
-        { left: '70%', scale: 0.3, node: <Snowflake3D />, delay: 0.45 },
-        { left: '92%', scale: 0.36, node: <GlassBall color="gold" />, delay: 0.3 },
-      ]
-    : [
-        { left: '6%', scale: 0.5, node: <GlassBall color="red" />, delay: 0.1 },
-        { left: '18%', scale: 0.44, node: <Star3D />, delay: 0.3 },
-        { left: '31%', scale: 0.48, node: <GiftBox color="violet" />, delay: 0.2 },
-        { left: '44%', scale: 0.42, node: <Snowflake3D />, delay: 0.4 },
-        { left: '57%', scale: 0.48, node: <GlassBall color="sapphire" />, delay: 0.15 },
-        { left: '70%', scale: 0.44, node: <GiftBox color="red" />, delay: 0.35 },
-        { left: '83%', scale: 0.46, node: <Star3D />, delay: 0.25 },
-        { left: '94%', scale: 0.5, node: <GlassBall color="gold" />, delay: 0.45 },
-      ];
-
-  return (
-    <div
-      dir="ltr"
-      aria-hidden="true"
-      className="relative w-full pointer-events-none select-none"
-      style={{ height, overflowX: 'clip' }}
-    >
-      {/* الجارلاند مقلوب عشان يتعلّق من تحت ويلمس الفوتر */}
-      <div className="absolute left-0 right-0" style={{ bottom: isMobile ? 46 : 62, transform: 'scaleY(-1)' }}>
-        <Garland width={width} />
-      </div>
-
-      {items.map((item, i) => (
-        <div
-          key={i}
-          className="absolute"
-          style={{ left: item.left, bottom: 0, transform: `translateX(-50%) scale(${item.scale})`, transformOrigin: 'bottom center' }}
-        >
-          <motion.div
-            animate={{ rotate: [-3, 3, -3] }}
-            transition={{ repeat: Infinity, duration: 4 + (i % 3), ease: 'easeInOut', delay: item.delay }}
-            style={{ transformOrigin: 'bottom center' }}
-          >
-            {item.node}
-          </motion.div>
-        </div>
-      ))}
-    </div>
-  );
-};
-
-/* ================= المكون الرئيسي ================= */
-
-const getCelebrationYear = () => {
-  const now = new Date();
-  // في ديسمبر نعرض السنة الجاية، وبعد كده السنة الحالية
-  return now.getMonth() === 11 ? now.getFullYear() + 1 : now.getFullYear();
-};
-
-const NewYearDecorations = ({
-  year,
-  snow = true,
-  fireworks = true,
-}: {
-  year?: number;
-  snow?: boolean;
-  fireworks?: boolean;
-}) => {
-  const [width, setWidth] = useState(0);
-  const [topOffset, setTopOffset] = useState(88);
-
-  useEffect(() => {
-    // الزينة لازم تبدأ تحت الهيدر بالكامل: نقيس ارتفاع الهيدر الفعلي (وهو في أعلى الصفحة)
-    const measureHeader = () => {
-      const header = document.querySelector('header');
-      const h = header ? Math.round(header.getBoundingClientRect().height) : 0;
-      // على الموبايل الزينة بتلتحم بحد الهيدر السفلي بالظبط، وعلى الديسكتوب 8px
+    const apply = () => {
+      const h = header ? header.getBoundingClientRect().height : 0;
+      if (h > maxHeader) maxHeader = h;
       const gap = document.documentElement.clientWidth < 768 ? 0 : 8;
-      return Math.max(h, 0) + gap;
+      setTopOffset(Math.round(maxHeader) + gap);
+      setWidth(document.documentElement.clientWidth);
     };
 
-    const update = () => {
-      setWidth(document.documentElement.clientWidth);
-      setTopOffset(measureHeader());
+    apply();
+    const observer = header && typeof ResizeObserver !== 'undefined' ? new ResizeObserver(apply) : null;
+    if (observer && header) observer.observe(header);
+    window.addEventListener('load', apply);
+    window.addEventListener('resize', apply);
+    const t1 = setTimeout(apply, 300);
+    const t2 = setTimeout(apply, 1200);
+
+    return () => {
+      if (observer) observer.disconnect();
+      window.removeEventListener('load', apply);
+      window.removeEventListener('resize', apply);
+      clearTimeout(t1);
+      clearTimeout(t2);
     };
-    update();
-    window.addEventListener('resize', update);
-    return () => window.removeEventListener('resize', update);
   }, []);
 
   // الرسم بعد التحميل بس، عشان نتجنب hydration mismatch
