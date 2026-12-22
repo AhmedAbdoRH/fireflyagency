@@ -876,7 +876,7 @@ const NewYearDecorations = ({
       <div
         dir="ltr"
         aria-hidden="true"
-        className="fixed left-0 w-full h-0 z-[45] pointer-events-none"
+        className="absolute left-0 w-full h-0 z-[45] pointer-events-none"
         style={{ top: topOffset }}
       >
         {isMobile ? (
