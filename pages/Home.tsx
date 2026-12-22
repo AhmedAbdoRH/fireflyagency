@@ -4,7 +4,7 @@ import Services from '../components/Services';
 import Partners from '../components/Partners';
 import Cta from '../components/Cta';
 import FounderSection from '../components/FounderSection';
-import NewYearDecorations from '../components/NewYearDecorations';
+import NewYearDecorations, { NewYearFooterDecor } from '../components/NewYearDecorations';
 
 interface HomeProps {
     onShowReel?: () => void;
@@ -21,6 +21,7 @@ const Home: React.FC<HomeProps> = ({ onShowReel }) => {
             <Partners />
             <Cta />
             <FounderSection />
+            <NewYearFooterDecor />
         </>
     );
 };
