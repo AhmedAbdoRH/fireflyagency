@@ -1096,7 +1096,9 @@ const NewYearDecorations = ({
     const measureHeader = () => {
       const header = document.querySelector('header');
       const h = header ? Math.round(header.getBoundingClientRect().height) : 0;
-      return Math.max(h, 0) + 8;
+      // على الموبايل الزينة بتلتحم بحد الهيدر السفلي بالظبط، وعلى الديسكتوب 8px
+      const gap = document.documentElement.clientWidth < 768 ? 0 : 8;
+      return Math.max(h, 0) + gap;
     };
 
     const update = () => {
