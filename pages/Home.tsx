@@ -14,6 +14,8 @@ const Home: React.FC<HomeProps> = ({ onShowReel }) => {
     return (
         <>
             <NewYearDecorations />
+            {/* مساحة محجوزة للزينة فوق الهيرو، عشان مفيش محتوى يتغطى */}
+            <div className="h-[110px] md:h-[135px]" aria-hidden="true" />
             <Hero onShowReel={onShowReel} />
             <Services />
             <Partners />
