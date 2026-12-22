@@ -841,9 +841,20 @@ const NewYearDecorations = ({
   fireworks?: boolean;
 }) => {
   const [width, setWidth] = useState(0);
+  const [topOffset, setTopOffset] = useState(88);
 
   useEffect(() => {
-    const update = () => setWidth(document.documentElement.clientWidth);
+    // الزينة لازم تبدأ تحت الهيدر بالكامل: نقيس ارتفاع الهيدر الفعلي (وهو في أعلى الصفحة)
+    const measureHeader = () => {
+      const header = document.querySelector('header');
+      const h = header ? Math.round(header.getBoundingClientRect().height) : 0;
+      return Math.max(h, 0) + 8;
+    };
+
+    const update = () => {
+      setWidth(document.documentElement.clientWidth);
+      setTopOffset(measureHeader());
+    };
     update();
     window.addEventListener('resize', update);
     return () => window.removeEventListener('resize', update);
@@ -865,7 +876,8 @@ const NewYearDecorations = ({
       <div
         dir="ltr"
         aria-hidden="true"
-        className="fixed top-[64px] md:top-[80px] left-0 w-full h-0 z-[45] pointer-events-none"
+        className="fixed left-0 w-full h-0 z-[45] pointer-events-none"
+        style={{ top: topOffset }}
       >
         {isMobile ? (
           <>
