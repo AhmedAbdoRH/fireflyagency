@@ -1,4 +1,5 @@
 import React, { useEffect, useRef, useState } from 'react';
+import { createPortal } from 'react-dom';
 import Reveal from './Reveal';
 
 // Generate array of 33 images
@@ -11,6 +12,9 @@ const ROW_2 = PARTNER_IMAGES.slice(17);
 const Partners: React.FC = () => {
     const [isVisible, setIsVisible] = useState(false);
     const sectionRef = useRef<HTMLElement | null>(null);
+    const [isOpen, setIsOpen] = useState(false);
+    const triggerButtonRef = useRef<HTMLButtonElement | null>(null);
+    const closeButtonRef = useRef<HTMLButtonElement | null>(null);
 
     useEffect(() => {
         const node = sectionRef.current;
@@ -29,7 +33,27 @@ const Partners: React.FC = () => {
         );
 
         observer.observe(node);
-        return () => observer.disconnect();
+        useEffect(() => {
+        if (!isOpen) return;
+
+        const previousOverflow = document.body.style.overflow;
+        const handleKeyDown = (event: KeyboardEvent) => {
+            if (event.key === 'Escape') setIsOpen(false);
+        };
+
+        document.body.style.overflow = 'hidden';
+        document.addEventListener('keydown', handleKeyDown);
+        const focusFrame = requestAnimationFrame(() => closeButtonRef.current?.focus());
+
+        return () => {
+            document.body.style.overflow = previousOverflow;
+            document.removeEventListener('keydown', handleKeyDown);
+            cancelAnimationFrame(focusFrame);
+            triggerButtonRef.current?.focus();
+        };
+    }, [isOpen]);
+
+    return () => observer.disconnect();
     }, []);
 
     return (
@@ -48,10 +72,10 @@ const Partners: React.FC = () => {
           100% { transform: translateX(0); }
         }
         .animate-scroll-left {
-          animation: scroll-left 40s linear infinite;
+          animation: scroll-left 60s linear infinite;
         }
         .animate-scroll-right {
-          animation: scroll-right 40s linear infinite;
+          animation: scroll-right 60s linear infinite;
         }
         .pause-on-hover:hover {
           animation-play-state: paused;
@@ -126,7 +150,75 @@ const Partners: React.FC = () => {
                         </div>
                     </div>
                 </div>
+
+                <div className="flex justify-center pt-1">
+                    <button
+                        ref={triggerButtonRef}
+                        type="button"
+                        aria-haspopup="dialog"
+                        aria-expanded={isOpen}
+                        aria-controls="firefly-all-partners-dialog"
+                        onClick={() => setIsOpen(true)}
+                        className="inline-flex min-h-11 items-center gap-2 rounded-full bg-transparent px-4 text-sm font-medium text-white/70 transition-colors hover:text-firefly-yellow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-firefly-yellow focus-visible:ring-offset-2 focus-visible:ring-offset-firefly-dark"
+                    >
+                        See all partners <span aria-hidden="true">↗</span>
+                    </button>
+                </div>
             </div>
+
+            {isOpen && createPortal(
+                <div
+                    className="fixed inset-0 z-[1000] grid place-items-center bg-black/75 p-4 backdrop-blur-sm"
+                    role="presentation"
+                    onMouseDown={(event) => {
+                        if (event.target === event.currentTarget) setIsOpen(false);
+                    }}
+                >
+                    <div
+                        id="firefly-all-partners-dialog"
+                        role="dialog"
+                        aria-modal="true"
+                        aria-labelledby="firefly-all-partners-title"
+                        className="flex max-h-[85vh] w-full max-w-5xl flex-col overflow-hidden rounded-3xl border border-white/10 bg-firefly-dark shadow-2xl"
+                    >
+                        <div className="flex shrink-0 items-center justify-between gap-4 border-b border-white/10 px-5 py-4 sm:px-7">
+                            <div>
+                                <p className="text-xs uppercase tracking-[0.3em] text-white/50">Trusted Allies</p>
+                                <h2 id="firefly-all-partners-title" className="mt-1 font-heading text-2xl font-bold text-white sm:text-3xl">
+                                    All Partners
+                                </h2>
+                            </div>
+                            <button
+                                ref={closeButtonRef}
+                                type="button"
+                                aria-label="Close all partner logos"
+                                onClick={() => setIsOpen(false)}
+                                className="inline-flex min-h-11 min-w-11 items-center justify-center rounded-full border border-white/10 bg-white/5 text-xl text-white/75 transition-colors hover:bg-white/10 hover:text-firefly-yellow focus-visible:outline-none focus-visible:ring-2 focus-visible:ring-firefly-yellow"
+                            >
+                                <span aria-hidden="true">×</span>
+                            </button>
+                        </div>
+                        <div className="min-h-0 overflow-y-auto overscroll-contain p-4 sm:p-6">
+                            <div className="grid grid-cols-2 gap-3 sm:grid-cols-3 sm:gap-4 lg:grid-cols-4">
+                                {PARTNER_IMAGES.map((image, index) => (
+                                    <div
+                                        key={`all-partner-${index}`}
+                                        className="flex aspect-[3/2] items-center justify-center rounded-2xl border border-white/10 bg-white/5 p-3 transition-colors hover:bg-white/10"
+                                    >
+                                        <img
+                                            src={image}
+                                            alt={`Partner logo ${index + 1}`}
+                                            loading="lazy"
+                                            className="h-full w-full object-contain"
+                                        />
+                                    </div>
+                                ))}
+                            </div>
+                        </div>
+                    </div>
+                </div>,
+                document.body
+            )}
         </section>
     );
 };
