@@ -33,7 +33,10 @@ const Partners: React.FC = () => {
         );
 
         observer.observe(node);
-        useEffect(() => {
+        return () => observer.disconnect();
+    }, []);
+
+    useEffect(() => {
         if (!isOpen) return;
 
         const previousOverflow = document.body.style.overflow;
@@ -52,9 +55,6 @@ const Partners: React.FC = () => {
             triggerButtonRef.current?.focus();
         };
     }, [isOpen]);
-
-    return () => observer.disconnect();
-    }, []);
 
     return (
         <section
