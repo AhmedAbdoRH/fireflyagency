@@ -103,12 +103,12 @@ const FlyingButterfly: React.FC = () => {
                 className={`fixed z-50 pointer-events-none will-change-transform transition-opacity duration-1000 ${isVisible ? 'opacity-100' : 'opacity-0'}`}
                 style={{ top: 0, left: 0, width: '64px', height: '64px', marginLeft: '-32px', marginTop: '-32px' }} // Center pivot
             >
-                <div className="animate-flutter relative">
+                <div className="relative">
                     {/* Inner Glow Effect */}
                     <div className="absolute top-1/2 left-1/2 transform -translate-x-1/2 -translate-y-1/2 w-8 h-8 bg-firefly-yellow/50 rounded-full blur-md animate-pulse mix-blend-screen"></div>
 
                     <img
-                        src="/Fly.png"
+                        src="/Fly-animated.svg"
                         alt="Flying Butterfly"
                         className="w-16 h-16 object-contain drop-shadow-[0_0_15px_rgba(226,216,43,0.6)] relative z-10"
                     />
